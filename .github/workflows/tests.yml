@@ -5,8 +5,11 @@ permissions:
   contents: read
 
 jobs:
-  # Every supported Python version against the oldest and the newest supported cryptography.
-  # The runners use Ubuntu 22.04, as in #479.
+  # Every supported Python version against the oldest and the newest supported cryptography,
+  # plus two versions in between on Python 3.12: 42.0 is the last release without
+  # cryptography.hazmat.decrepit, and with 46.0 PGPy takes TripleDES, CAST5, IDEA and Blowfish
+  # from there but Camellia and CFB from their old location. The runners use Ubuntu 22.04, as in
+  # #479.
   #
   # The GnuPG integration checks do not run here. tox installs the GPGME Python bindings
   # (gpg==1.10.0), but the test suite reports "running without integration tests", so
@@ -22,6 +25,11 @@ jobs:
       matrix:
         python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
         cryptography: ["3.3.2", "51.0.1"]
+        include:
+          - python-version: "3.12"
+            cryptography: "42.0.8"
+          - python-version: "3.12"
+            cryptography: "46.0.7"
 
     steps:
       - uses: actions/checkout@v7
