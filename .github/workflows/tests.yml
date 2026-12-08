@@ -39,7 +39,9 @@ jobs:
           COVERALLS_PARALLEL: true
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # fail on any deprecation warning from the newest cryptography
+  # Fail on any deprecation warning from the newest cryptography. The one exception is the
+  # deprecation of DSA itself (cryptography 51): OpenPGP DSA keys can only be supported with it,
+  # so it needs a decision on DSA support rather than a code change.
   cryptography-deprecations:
     runs-on: ubuntu-22.04
     steps:
@@ -54,7 +56,10 @@ jobs:
           ./install_dependencies.linux.sh
           pip install tox
       - name: Run Tox
-        run: ./tox.sh -e py -- -W error::cryptography.utils.CryptographyDeprecationWarning
+        run: >-
+          tox -e py --
+          -W error::cryptography.utils.CryptographyDeprecationWarning
+          -W "ignore:DSA is deprecated:cryptography.utils.CryptographyDeprecationWarning"
         env:
           CRYPTOGRAPHY_SPEC: "==51.0.1"
 
