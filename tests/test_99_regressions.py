@@ -8,8 +8,12 @@ except ImportError:
     gpg = None
 import os
 import datetime
+import json
 import pytest
 import glob
+import subprocess
+import sys
+import textwrap
 import warnings
 from pgpy import PGPKey
 from pgpy.types import Armorable
@@ -605,3 +609,83 @@ n1hJ4Wx1aFL7WuPz/wj69MxPLh3nrG6i4iw=
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         pubkey.encrypt(msg)
+
+
+def _ascii_unarmor_within(text, seconds=15):
+    """Run ``Armorable.ascii_unarmor(text)`` in a child process that is killed after ``seconds``.
+
+    The re module cannot be interrupted while it backtracks, so an armor regex that backtracks
+    catastrophically would hang the test run instead of failing it.
+
+    Returns the unarmored ``magic``, ``cleartext`` and ``body`` (as hex), or ``{'error': 'ValueError'}``.
+    """
+    child = textwrap.dedent('''
+        import json, sys
+        from pgpy.types import Armorable
+
+        text = sys.stdin.buffer.read().decode('ascii')
+        try:
+            m = Armorable.ascii_unarmor(text)
+        except ValueError:
+            result = {'error': 'ValueError'}
+        else:
+            result = {'magic': m['magic'], 'cleartext': m['cleartext'], 'body': bytes(m['body']).hex()}
+        print(json.dumps(result))
+        ''')
+    try:
+        proc = subprocess.run([sys.executable, '-c', child], input=text.encode('ascii'), cwd=os.getcwd(),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=seconds)
+    except subprocess.TimeoutExpired:
+        pytest.fail('Armorable.ascii_unarmor did not finish within {} seconds'.format(seconds))
+
+    assert proc.returncode == 0, proc.stderr.decode('utf-8', 'replace')
+    return json.loads(proc.stdout.decode('ascii'))
+
+
+@pytest.mark.regression(issue=466)
+def test_armor_six_dash_lines():
+    # a signed security.txt with CRLF line endings whose armor lines start with six dashes
+    lines = ['-----BEGIN PGP SIGNED MESSAGE-----',
+             'Hash: SHA256',
+             '',
+             'Contact: mailto:security@example.org',
+             'Expires: 2030-01-01T00:00:00.000Z']
+    lines += ['Policy: https://example.org/policy/{:d}'.format(i) for i in range(32)]
+    lines += ['------BEGIN PGP SIGNATURE-----',
+              '',
+              'iHUEARYIAB0WIQQAAAAAAAAAAAAAAAAAAAAAAAAAAAUCZAAAAAAACgkQAAAAAAAA',
+              'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+              '=AAAA',
+              '------END PGP SIGNATURE-----',
+              '']
+
+    assert _ascii_unarmor_within('\r\n'.join(lines)) == {'error': 'ValueError'}
+
+
+@pytest.mark.regression(issue=466)
+def test_armor_many_blank_lines():
+    # an unterminated signed message: 10,000 blank lines and no signature
+    text = '-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n' + '\n' * 10000
+
+    assert _ascii_unarmor_within(text) == {'error': 'ValueError'}
+
+
+@pytest.mark.regression(issue=466)
+def test_armor_crlf():
+    with open('tests/testdata/messages/cleartext.dashesc.signed.asc') as f:
+        lf = f.read()
+
+    # a valid signed message unarmors the same with LF and CRLF line endings
+    expected = _ascii_unarmor_within(lf)
+    assert expected['magic'] == 'SIGNATURE'
+    assert expected['cleartext'].startswith('The following items are stored, literally:\n- - This one\n')
+    assert expected['cleartext'].endswith('- - And finally, this one!\n')
+
+    unarmored = _ascii_unarmor_within(lf.replace('\n', '\r\n'))
+    assert unarmored['magic'] == 'SIGNATURE'
+    assert unarmored['cleartext'] == expected['cleartext'].replace('\n', '\r\n')
+    assert unarmored['body'] == expected['body']
+
+    # an unterminated signed message with many blank CRLF lines fails quickly
+    text = '-----BEGIN PGP SIGNED MESSAGE-----\r\nHash: SHA256\r\n\r\n' + 'Text\r\n' + '\r\n' * 64
+    assert _ascii_unarmor_within(text) == {'error': 'ValueError'}
