@@ -50,11 +50,13 @@ You can also join ``#pgpy`` on Freenode to ask questions or get involved
 Requirements
 ------------
 
-- Python >= 3.6
+- Python >= 3.9
 
-  Tested with: 3.14, 3.13, 3.12, 3.11, 3.10
+  Tested with: 3.14, 3.13, 3.12, 3.11, 3.10, 3.9
 
-- `Cryptography <https://pypi.python.org/pypi/cryptography>`_
+- `Cryptography <https://pypi.python.org/pypi/cryptography>`_ >= 3.3.2
+
+  Tested with: 3.3.2, 51.0.1
 
 - `pyasn1 <https://pypi.python.org/pypi/pyasn1/>`_
 
