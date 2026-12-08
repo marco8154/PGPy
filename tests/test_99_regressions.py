@@ -664,9 +664,10 @@ def test_armor_six_dash_lines():
 
 
 @pytest.mark.regression(issue=466)
-def test_armor_many_blank_lines():
-    # an unterminated signed message: 10,000 blank lines and no signature
-    text = '-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n' + '\n' * 10000
+@pytest.mark.parametrize('line', ['\n', '\r\n', '-x\n', '-x\r\n', 'a\rb\r\r\n', '-----\n'], ids=repr)
+def test_armor_many_blank_lines(line):
+    # an unterminated signed message: 10,000 blank (or other cleartext) lines and no signature
+    text = '-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n' + line * 10000
 
     assert _ascii_unarmor_within(text) == {'error': 'ValueError'}
 
@@ -713,6 +714,60 @@ def test_armor_header_keys():
                                     'X-Foo': 'bar',
                                     'Comment': 'two words'}
     assert unarmored['body'] == expected['body']
+
+
+@pytest.mark.regression(issue=466)
+def test_armor_cleartext_lines():
+    # cleartext lines that 0.6.0 accepted are still accepted: lines that start with a dash but are not
+    # dash-escaped (RFC 4880, section 7.1, only asks for a warning about these) and bare CRs
+    from pgpy import PGPMessage
+
+    with open('tests/testdata/messages/cleartext.dashesc.signed.asc') as f:
+        signed = f.read()
+
+    extra = '-x is not dash-escaped\n--\n-----\na bare\rCR\n'
+    assert signed.count('- - This one\n') == 1
+    text = signed.replace('- - This one\n', '- - This one\n' + extra)
+
+    expected = _ascii_unarmor_within(signed)
+    unarmored = _ascii_unarmor_within(text)
+    assert unarmored['magic'] == 'SIGNATURE'
+    assert unarmored['cleartext'] == expected['cleartext'].replace('- - This one\n', '- - This one\n' + extra)
+    assert unarmored['body'] == expected['body']
+
+    # PGPMessage keeps these lines and removes only the dash escapes
+    msg = PGPMessage.from_blob(text)
+    assert msg.type == 'cleartext'
+    assert msg.message.startswith('The following items are stored, literally:\n- This one\n' + extra + '- Also this one\n')
+
+
+@pytest.mark.regression(issue=466)
+def test_armor_cleartext_without_signature():
+    # a line in the cleartext that starts with '-----BEGIN PGP ' and is not dash-escaped ends the
+    # cleartext (0.6.0 looked further down for an armor header line that fit). If no valid armor block
+    # follows that line, only the signature block further down is found, and PGPMessage raises
+    # ValueError because the signed cleartext is missing
+    from pgpy import PGPMessage
+
+    with open('tests/testdata/messages/cleartext.dashesc.signed.asc') as f:
+        signed = f.read()
+
+    assert signed.count('- - Also this one\n') == 1
+    text = signed.replace('- - Also this one\n', '-----BEGIN PGP NOTHING-----\n')
+
+    unarmored = _ascii_unarmor_within(text)
+    assert unarmored['magic'] == 'SIGNATURE'
+    assert unarmored['cleartext'] is None
+
+    with pytest.raises(ValueError, match='Expected: a cleartext signed message'):
+        PGPMessage.from_blob(text)
+
+    # the same for a signature block on its own
+    with open('tests/testdata/blocks/rsasignature.asc') as f:
+        detached = f.read()
+
+    with pytest.raises(ValueError, match='Expected: a cleartext signed message'):
+        PGPMessage.from_blob(detached)
 
 
 @pytest.mark.regression(issue=468)

@@ -1278,6 +1278,10 @@ class PGPMessage(Armorable, PGPObject):
 
         # cleartext signature
         if unarmored['magic'] == 'SIGNATURE':
+            if unarmored['cleartext'] is None:
+                # a signature block without a signed cleartext part in front of it
+                raise ValueError('Expected: a cleartext signed message')
+
             # the composition for this will be the 'cleartext' as a str,
             # followed by one or more signatures (each one loaded into a PGPSignature)
             self |= self.dash_unescape(unarmored['cleartext'])

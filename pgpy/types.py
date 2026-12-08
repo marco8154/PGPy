@@ -52,10 +52,14 @@ class Armorable(metaclass=abc.ABCMeta):
     __armor_regex = re.compile(r"""# This capture group is optional because it will only be present in signed cleartext messages
                          (^-{5}BEGIN\ PGP\ SIGNED\ MESSAGE-{5}(?:\r?\n)
                           (Hash:\ (?P<hashes>[A-Za-z0-9\-,]+)(?:\r?\n){2})?
-                          # each cleartext line is empty, or starts with a character other than a dash or a line break,
-                          # or is dash-escaped; the line breaks must stay out of the first character, or the lines
-                          # can be split in many ways and the regex backtracks catastrophically
-                          (?P<cleartext>(^(|([^-\r\n]|-\ )[^\r\n]*)\r?\n)*(^(|([^-\r\n]|-\ )[^\r\n]*))?)(?:\r?\n)
+                          # the cleartext is a sequence of lines; it ends before the first line that starts with
+                          # an armor header line ('-----BEGIN PGP '), and the line break before that line is not
+                          # part of it. A line may contain any character except LF, and CR only when no LF follows,
+                          # so every line can only be matched in one way and the regex runs in linear time instead
+                          # of backtracking catastrophically (#466). As in 0.6.0, lines that start with a dash but
+                          # are not dash-escaped are accepted as they are.
+                          (?P<cleartext>(?:^(?!-{5}BEGIN\ PGP\ )[^\r\n]*(?:\r(?!\n)[^\r\n]*)*\r?\n)*
+                                        (?:^(?!-{5}BEGIN\ PGP\ )[^\r\n]*(?:\r(?!\n)[^\r\n]*)*)?)(?:\r?\n)
                          )?
                          # armor header line; capture the variable part of the magic text
                          ^-{5}BEGIN\ PGP\ (?P<magic>[A-Z0-9 ,]+)-{5}(?:\r?\n)
