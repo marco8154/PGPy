@@ -705,3 +705,40 @@ def test_features_unknown_bits_roundtrip(octet):
     assert isinstance(sp, Features)
     assert sum(sp.flags) == octet
     assert sp.__bytes__() == bytes(raw)
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize('nsigs', [1, 2, 3])
+def test_onepass_nested_flag(nsigs):
+    # RFC 4880, section 5.4: the last octet of a One-Pass Signature packet is 0 when another
+    # One-Pass Signature packet follows, so it is 1 only in the last of them
+    from pgpy import PGPMessage
+    from pgpy.constants import CompressionAlgorithm
+    from pgpy.packet import Packet
+    from pgpy.packet.packets import OnePassSignatureV3
+
+    keyfiles = ['tests/testdata/keys/rsa.1.sec.asc',
+                'tests/testdata/keys/ecc.1.sec.asc',
+                'tests/testdata/keys/ecc.2.sec.asc']
+    msg = PGPMessage.new('this is a test', compression=CompressionAlgorithm.Uncompressed)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        for keyfile in keyfiles[:nsigs]:
+            key, _ = PGPKey.from_file(keyfile)
+            msg |= key.sign(msg)
+
+    expected = [0] * (nsigs - 1) + [1]
+
+    # the octets PGPy writes
+    assert [bytes(pkt)[-1] for pkt in msg if isinstance(pkt, OnePassSignatureV3)] == expected
+
+    # and what PGPy reads back from the serialized message
+    data = bytearray(bytes(msg))
+    parsed = []
+    while data:
+        pkt = Packet(data)
+        if isinstance(pkt, OnePassSignatureV3):
+            parsed.append(pkt)
+
+    assert [bytes(pkt)[-1] for pkt in parsed] == expected
+    assert [pkt.nested for pkt in parsed] == [True] * (nsigs - 1) + [False]
