@@ -17,6 +17,12 @@ from cryptography.hazmat.backends import openssl
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers import algorithms
 
+try:
+    # since cryptography 43, legacy ciphers move here and their old location is deprecated
+    from cryptography.hazmat.decrepit.ciphers import algorithms as _decrepit_algorithms
+except ImportError:  # cryptography < 43
+    _decrepit_algorithms = None
+
 from .types import FlagEnum
 from .decorators import classproperty
 from ._curves import BrainpoolP256R1, BrainpoolP384R1, BrainpoolP512R1, X25519, Ed25519
@@ -188,22 +194,17 @@ class SymmetricKeyAlgorithm(IntEnum):
 
     @property
     def cipher(self):
-        bs = {SymmetricKeyAlgorithm.IDEA: algorithms.IDEA,
-              SymmetricKeyAlgorithm.TripleDES: algorithms.TripleDES,
-              SymmetricKeyAlgorithm.CAST5: algorithms.CAST5,
-              SymmetricKeyAlgorithm.Blowfish: algorithms.Blowfish,
-              SymmetricKeyAlgorithm.AES128: algorithms.AES,
-              SymmetricKeyAlgorithm.AES192: algorithms.AES,
-              SymmetricKeyAlgorithm.AES256: algorithms.AES,
-              SymmetricKeyAlgorithm.Twofish256: namedtuple('Twofish256', ['block_size'])(block_size=128),
-              SymmetricKeyAlgorithm.Camellia128: algorithms.Camellia,
-              SymmetricKeyAlgorithm.Camellia192: algorithms.Camellia,
-              SymmetricKeyAlgorithm.Camellia256: algorithms.Camellia}
+        if self not in _symmetric_ciphers:
+            raise NotImplementedError(repr(self))
 
-        if self in bs:
-            return bs[self]
+        cipher = _symmetric_ciphers[self]
+        if isinstance(cipher, str):
+            # a legacy cipher, looked up on first use: prefer cryptography.hazmat.decrepit,
+            # fall back to the old location for versions of cryptography that lack it there
+            cipher = getattr(_decrepit_algorithms, cipher, None) or getattr(algorithms, cipher)
+            _symmetric_ciphers[self] = cipher
 
-        raise NotImplementedError(repr(self))
+        return cipher
 
     @property
     def is_supported(self):
@@ -242,6 +243,22 @@ class SymmetricKeyAlgorithm(IntEnum):
 
     def gen_key(self):
         return os.urandom(self.key_size // 8)
+
+
+# The cipher behind each SymmetricKeyAlgorithm, built once. Legacy ciphers are stored by name
+# and resolved by SymmetricKeyAlgorithm.cipher on first use, so that using one cipher never
+# touches the (possibly deprecated) names of the others.
+_symmetric_ciphers = {SymmetricKeyAlgorithm.IDEA: 'IDEA',
+                      SymmetricKeyAlgorithm.TripleDES: 'TripleDES',
+                      SymmetricKeyAlgorithm.CAST5: 'CAST5',
+                      SymmetricKeyAlgorithm.Blowfish: 'Blowfish',
+                      SymmetricKeyAlgorithm.AES128: algorithms.AES,
+                      SymmetricKeyAlgorithm.AES192: algorithms.AES,
+                      SymmetricKeyAlgorithm.AES256: algorithms.AES,
+                      SymmetricKeyAlgorithm.Twofish256: namedtuple('Twofish256', ['block_size'])(block_size=128),
+                      SymmetricKeyAlgorithm.Camellia128: 'Camellia',
+                      SymmetricKeyAlgorithm.Camellia192: 'Camellia',
+                      SymmetricKeyAlgorithm.Camellia256: 'Camellia'}
 
 
 class PubKeyAlgorithm(IntEnum):

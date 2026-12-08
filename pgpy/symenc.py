@@ -5,7 +5,12 @@ from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.backends import default_backend
 
 from cryptography.hazmat.primitives.ciphers import Cipher
-from cryptography.hazmat.primitives.ciphers import modes
+
+try:
+    # cryptography >= 47 provides CFB here and deprecates its old location
+    from cryptography.hazmat.decrepit.ciphers.modes import CFB
+except ImportError:  # cryptography < 47
+    from cryptography.hazmat.primitives.ciphers.modes import CFB
 
 from .errors import PGPDecryptionError
 from .errors import PGPEncryptionError
@@ -26,7 +31,7 @@ def _encrypt(pt, key, alg, iv=None):
         raise PGPEncryptionError("Cipher {:s} not supported".format(alg.name))
 
     try:
-        encryptor = Cipher(alg.cipher(key), modes.CFB(iv), default_backend()).encryptor()
+        encryptor = Cipher(alg.cipher(key), CFB(iv), default_backend()).encryptor()
 
     except UnsupportedAlgorithm as ex:  # pragma: no cover
         raise PGPEncryptionError from ex
@@ -47,7 +52,7 @@ def _decrypt(ct, key, alg, iv=None):
         iv = b'\x00' * (alg.block_size // 8)
 
     try:
-        decryptor = Cipher(alg.cipher(key), modes.CFB(iv), default_backend()).decryptor()
+        decryptor = Cipher(alg.cipher(key), CFB(iv), default_backend()).decryptor()
 
     except UnsupportedAlgorithm as ex:  # pragma: no cover
         raise PGPDecryptionError from ex
