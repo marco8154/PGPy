@@ -4,6 +4,32 @@
 Changelog
 *********
 
+v0.6.1
+======
+
+Not released yet (maintenance release candidate)
+
+Bugs Fixed
+----------
+
+* works with Python 3.13 and later, which removed ``imghdr`` (#443)
+* works with cryptography 45 and later, which requires ``group_order`` on the custom curves (#474)
+* takes TripleDES, Camellia, CAST5, IDEA, Blowfish and CFB from ``cryptography.hazmat.decrepit`` where
+  available and looks legacy ciphers up only when they are used, so current versions of
+  cryptography no longer emit deprecation warnings for them
+* fixed catastrophic backtracking in the ASCII armor regular expression (#466, #467)
+* keeps unknown flags in Features subpackets (#427, #468)
+* writes and reads the "nested" flag of One-Pass Signature packets correctly (#452)
+* accepts ASCII armor without the optional CRC24 line (#421)
+
+Other Changes
+-------------
+
+* requires Python 3.9 or later; tested with Python 3.9 to 3.14 and cryptography 3.3.2 and 51.0.1
+* updated the CI workflow and added a Read the Docs configuration (#479)
+* removed the remaining references to ``six`` (#437)
+* test suite fixes and cleanups for current cryptography and timezone-aware datetimes (#446, #447, #479)
+
 v0.6.0
 ======
 
