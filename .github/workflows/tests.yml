@@ -6,8 +6,14 @@ permissions:
 
 jobs:
   # Every supported Python version against the oldest and the newest supported cryptography.
-  # The runner stays on Ubuntu 22.04 because the GPGME Python bindings (gpg==1.10.0) used by
-  # the integration tests still build there.
+  # The runners use Ubuntu 22.04, as in #479.
+  #
+  # The GnuPG integration checks do not run here. tox installs the GPGME Python bindings
+  # (gpg==1.10.0), but the test suite reports "running without integration tests", so
+  # `import gpg` fails: the tests pass without comparing their results with GnuPG, and
+  # test_gpg_import_abe is skipped. tests/conftest.py is meant to stop the run in that case
+  # when CI is set, but tox does not pass CI through, so that check never triggers. Passing CI
+  # through (passenv) would make the test jobs fail as long as the bindings do not import.
   unit-tests:
     name: unit-tests (Python ${{ matrix.python-version }}, cryptography ${{ matrix.cryptography }})
     runs-on: ubuntu-22.04
