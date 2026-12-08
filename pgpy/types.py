@@ -61,7 +61,10 @@ class Armorable(metaclass=abc.ABCMeta):
                          ^-{5}BEGIN\ PGP\ (?P<magic>[A-Z0-9 ,]+)-{5}(?:\r?\n)
                          # try to capture all the headers into one capture group
                          # if this doesn't match, m['headers'] will be None
-                         (?P<headers>(^[a-zA-Z0-9]+:\ [^\r\n]+(?:\r?\n))+)?(?:\r?\n)?
+                         # a header line is 'Key: Value'. Any key is accepted, because a message with unknown keys
+                         # is still to be processed (RFC 4880, section 6.2); the key ends at the first colon, so
+                         # every line can only be matched in one way
+                         (?P<headers>(^[^:\r\n]+:\ [^\r\n]+(?:\r?\n))+)?(?:\r?\n)?
                          # capture all lines of the body, up to 76 characters long,
                          # including the newline, and the pad character(s)
                          (?P<body>([A-Za-z0-9+/]{1,76}={,2}(?:\r?\n))+)

@@ -617,7 +617,8 @@ def _ascii_unarmor_within(text, seconds=15):
     The re module cannot be interrupted while it backtracks, so an armor regex that backtracks
     catastrophically would hang the test run instead of failing it.
 
-    Returns the unarmored ``magic``, ``cleartext`` and ``body`` (as hex), or ``{'error': 'ValueError'}``.
+    Returns what ``ascii_unarmor`` returns (``magic``, ``headers``, ``hashes``, ``cleartext``, ``body``
+    as hex, ``crc``), or ``{'error': 'ValueError'}``.
     """
     child = textwrap.dedent('''
         import json, sys
@@ -629,7 +630,7 @@ def _ascii_unarmor_within(text, seconds=15):
         except ValueError:
             result = {'error': 'ValueError'}
         else:
-            result = {'magic': m['magic'], 'cleartext': m['cleartext'], 'body': bytes(m['body']).hex()}
+            result = {k: bytes(v).hex() if k == 'body' else v for k, v in m.items()}
         print(json.dumps(result))
         ''')
     try:
@@ -689,6 +690,29 @@ def test_armor_crlf():
     # an unterminated signed message with many blank CRLF lines fails quickly
     text = '-----BEGIN PGP SIGNED MESSAGE-----\r\nHash: SHA256\r\n\r\n' + 'Text\r\n' + '\r\n' * 64
     assert _ascii_unarmor_within(text) == {'error': 'ValueError'}
+
+
+@pytest.mark.regression(issue=467)
+def test_armor_header_keys():
+    # armor header keys other than letters and digits, such as 'X-Foo', are kept as they are;
+    # a message with unknown keys is still to be processed (RFC 4880, section 6.2)
+    with open('tests/testdata/messages/message.signed.asc') as f:
+        armored = f.read()
+
+    expected = _ascii_unarmor_within(armored)
+    assert expected['magic'] == 'MESSAGE'
+    assert expected['headers'] == {'Version': 'GnuPG/MacGPG2 v2.0.20 (Darwin)'}
+
+    lines = armored.splitlines(keepends=True)
+    assert lines[1].startswith('Version: ')
+    lines[2:2] = ['X-Foo: bar\n', 'Comment: two words\n']
+
+    unarmored = _ascii_unarmor_within(''.join(lines))
+    assert unarmored['magic'] == 'MESSAGE'
+    assert unarmored['headers'] == {'Version': 'GnuPG/MacGPG2 v2.0.20 (Darwin)',
+                                    'X-Foo': 'bar',
+                                    'Comment': 'two words'}
+    assert unarmored['body'] == expected['body']
 
 
 @pytest.mark.regression(issue=468)
