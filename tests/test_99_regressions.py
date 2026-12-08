@@ -689,3 +689,19 @@ def test_armor_crlf():
     # an unterminated signed message with many blank CRLF lines fails quickly
     text = '-----BEGIN PGP SIGNED MESSAGE-----\r\nHash: SHA256\r\n\r\n' + 'Text\r\n' + '\r\n' * 64
     assert _ascii_unarmor_within(text) == {'error': 'ValueError'}
+
+
+@pytest.mark.regression(issue=468)
+@pytest.mark.parametrize('octet', [0x01, 0x02, 0x08, 0x09, 0x80, 0xff], ids=lambda o: '0x{:02x}'.format(o))
+def test_features_unknown_bits_roundtrip(octet):
+    from pgpy.packet.subpackets import Signature
+    from pgpy.packet.subpackets.signature import Features
+
+    # a Features subpacket: length 2, type 0x1e, one octet of feature flags,
+    # including flags that PGPy does not implement itself
+    raw = bytearray([0x02, 0x1e, octet])
+    sp = Signature(raw[:])
+
+    assert isinstance(sp, Features)
+    assert sum(sp.flags) == octet
+    assert sp.__bytes__() == bytes(raw)
