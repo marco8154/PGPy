@@ -770,6 +770,28 @@ def test_armor_cleartext_without_signature():
         PGPMessage.from_blob(detached)
 
 
+@pytest.mark.regression(issue=421)
+def test_armor_without_crc():
+    # the CRC24 line of the ASCII armor is optional
+    with open('tests/testdata/messages/message.signed.asc') as f:
+        armored = f.read()
+
+    lines = armored.splitlines(keepends=True)
+    crc_lines = [i for i, line in enumerate(lines) if line.startswith('=')]
+    assert len(crc_lines) == 1
+    del lines[crc_lines[0]]
+    stripped = ''.join(lines)
+
+    expected = _ascii_unarmor_within(armored)
+    assert expected['magic'] == 'MESSAGE'
+    assert expected['crc'] is not None
+
+    unarmored = _ascii_unarmor_within(stripped)
+    assert unarmored['magic'] == 'MESSAGE'
+    assert unarmored['crc'] is None
+    assert unarmored['body'] == expected['body']
+
+
 @pytest.mark.regression(issue=468)
 @pytest.mark.parametrize('octet', [0x01, 0x02, 0x08, 0x09, 0x80, 0xff], ids=lambda o: '0x{:02x}'.format(o))
 def test_features_unknown_bits_roundtrip(octet):
