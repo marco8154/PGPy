@@ -22,10 +22,33 @@ Bugs Fixed
 * writes and reads the "nested" flag of One-Pass Signature packets correctly (#452)
 * accepts ASCII armor without the optional CRC24 line (#421)
 
+Changed Behavior
+----------------
+
+* Python 3.6, 3.7 and 3.8 are no longer supported (``python_requires>=3.9``)
+* the cleartext of a clearsigned message with CRLF line endings no longer ends in ``\r``: the line
+  break before the signature block is not part of the cleartext, as with LF line endings
+* a line in the cleartext of a clearsigned message that starts with ``-----BEGIN PGP`` and is not
+  dash-escaped ends the cleartext; 0.6.0 looked further down for an armor header line after which
+  the rest of the message matched
+* ``PGPMessage`` raises ``ValueError`` instead of ``TypeError`` when it parses a ``SIGNATURE`` armor
+  block without a signed cleartext in front of it
+* an armor header line is read as ``Key: Value``, where the key contains no colon and the value is
+  not empty; 0.6.0 accepted any line that contained a colon followed by a space and further characters
+* the parsed ``OnePassSignatureV3.nested`` follows RFC 4880, section 5.4: it is ``True`` when the
+  flag octet is 0, that is, when another One-Pass Signature packet follows. This is the opposite of
+  what the parser in 0.6.0 returned.
+* the ``Features`` flag enum has new members ``UnknownFeature02`` to ``UnknownFeature80`` for the
+  bits that PGPy does not implement
+* unknown Features bits round-trip only in Features subpackets that are one octet long
+* ``pgpy.symenc.modes`` no longer exists; ``pgpy.symenc`` imports ``CFB`` instead of the ``modes``
+  module
+
 Other Changes
 -------------
 
-* requires Python 3.9 or later; tested with Python 3.9 to 3.14 and cryptography 3.3.2 and 51.0.1
+* tested with Python 3.9 to 3.14 with cryptography 3.3.2 and 51.0.1, and with Python 3.12 with
+  cryptography 42.0.8 and 46.0.7
 * updated the CI workflow and added a Read the Docs configuration (#479)
 * removed the remaining references to ``six`` (#437)
 * test suite fixes and cleanups for current cryptography and timezone-aware datetimes (#446, #447, #479)
